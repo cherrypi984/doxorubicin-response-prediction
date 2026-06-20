@@ -1,0 +1,7 @@
+venv/
+data/GDSC2-dataset.csv
+data/Cell_line_RMA_proc_basalExp.txt
+data/Cell_Lines_Details.xlsx
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
