@@ -1,38 +1,43 @@
 # Data sources
 
-This project uses two files from the **Genomics of Drug Sensitivity in Cancer (GDSC)** project (Wellcome Sanger Institute), which screened hundreds of drugs across ~1,000 cancer cell lines.
+This project uses two files from **CellMiner** (National Cancer Institute / National Institutes of Health), which has screened the **NCI-60** panel of 60 diverse human cancer cell lines against tens of thousands of compounds since 1990.
 
-## 1. Drug response data
+Official site: https://discover.nci.nih.gov/cellminer/
+Download page: https://discover.nci.nih.gov/cellminer/loadDownload.do
 
-- Go to: https://www.cancerrxgene.org/downloads/bulk_download
-- Under "Drug Screening - IC50s", download **GDSC2-dataset.csv** (or GDSC1 if you prefer the older/larger screen — GDSC2 is the more recent, higher-quality assay and is what the notebook is set up for; if duplicate IC50s exist for a cell line/drug pair across GDSC1 and GDSC2, the GDSC project recommends keeping the GDSC2 value).
-- Save it as `data/GDSC2-dataset.csv`
+## 1. Drug activity z-scores
 
-This file is in long format: one row per (cell line, drug) pair, with columns including drug name, COSMIC cell line ID, and `LN_IC50`.
+Direct download: https://discover.nci.nih.gov/cellminer/download/processeddataset/DTP_NCI60_ZSCORE.zip
 
-## 2. Gene expression data
+- Unzip it, find the data file inside (an Excel/CSV file with one row per compound, identified by **NSC number**, and one column per NCI-60 cell line).
+- Doxorubicin's NSC number is **123127** — you can also look it up by name if the NSC lookup doesn't match exactly.
+- Save / rename the underlying data file as `data/DTP_NCI60_ZSCORE.txt` (convert from Excel to a tab- or comma-separated file if needed — `pandas.read_excel()` also works if you'd rather keep it as `.xlsx`, just adjust the `pd.read_csv` call in the notebook to `pd.read_excel`).
 
-- Go to: https://www.cancerrxgene.org/gdsc1000/GDSC1000_WebResources/Home.html
-- Find **"RMA normalised expression data for cell-lines"**, download it, unzip if needed
-- Save it as `data/Cell_line_RMA_proc_basalExp.txt`
+## 2. Gene expression z-scores
 
-This file is in wide format: one row per gene, one column per cell line (column names prefixed `DATA.<COSMIC_ID>`).
+Direct download: https://discover.nci.nih.gov/cellminer/download/processeddataset/nci60_RNA__5_Platform_Gene_Transcript_Average_z_scores.zip
 
-## 3. (Optional) Cell line annotations
+- This is a composite z-score across 5 microarray platforms — generally the most robust single expression dataset CellMiner offers, and the one used in CellMiner's own publications for the ABCB1/doxorubicin example this project is modeled on.
+- Save / rename the underlying file as `data/nci60_RNA_5platform_zscore.txt`.
+- If you'd rather use straight RNA-seq instead, swap in **RNA: RNA-seq - composite expression** from the [download page](https://discover.nci.nih.gov/cellminer/loadDownload.do) instead — the loading code should still work as long as the file has a gene-identifier column plus one column per cell line.
 
-- On the same bulk download page: `Cell_Lines_Details.xlsx` — useful if you want to add tissue type / cancer type as a feature or for stratifying results, not required for the base pipeline.
+## A note on file structure
+
+CellMiner's raw exports sometimes have a few extra header/description rows above the actual data table (common for older bioinformatics resources). **Open the file in Excel first** and check where the real header row (with column names like cell line IDs) actually starts. If it's not row 1, add a `skiprows=N` argument to the `pd.read_csv(...)` calls in the notebook, where N is the number of rows to skip.
+
+Both files use the same cell line naming convention (`TISSUE:CellLine`, e.g. `BR:MCF7`, `LE:CCRF_CEM`), so once both are loaded, no separate ID-translation step is needed — they merge directly on cell line name.
 
 ## Once downloaded
 
-Open `notebooks/doxorubicin_response_prediction.ipynb` and update the two filenames:
+Open `notebooks/doxorubicin_response_prediction.ipynb` and update the two filenames in the second code cell:
 
 ```python
-RESPONSE_FILE = "../data/GDSC2-dataset.csv"
-EXPRESSION_FILE = "../data/Cell_line_RMA_proc_basalExp.txt"
+DRUG_FILE = "../data/DTP_NCI60_ZSCORE.txt"
+EXPRESSION_FILE = "../data/nci60_RNA_5platform_zscore.txt"
 ```
 
-then run all cells. Note GDSC occasionally tweaks column names between releases — the notebook's `find_col()` helper matches by substring (e.g. anything containing "cosmic") rather than an exact name, but if loading fails, print `resp.columns` / `expr.columns` and adjust the candidate substrings in `find_col` calls.
+then run all cells. If a column isn't found, the notebook will raise a clear error naming which candidate substrings it looked for — print `drug.columns` / `expr.columns` and adjust the `find_col(...)` candidate lists if CellMiner's exact header names differ from what's expected.
 
 ## Demo data
 
-`src/generate_demo_data.py` generates small synthetic files (`*_demo.csv` / `*_demo.txt`) with the same structure as the real files, with a known signal injected (a handful of genes, including realistic names like `ABCB1` and `TOP2A`, are made to actually drive the simulated IC50 values). This lets you verify the whole pipeline runs correctly before downloading ~hundreds of MB of real data. The notebook is pre-configured to use the demo files by default — swap the paths above once you have the real ones.
+`src/generate_demo_data.py` generates small synthetic files (`*_demo.txt`) with the same structure as the real files (60 cell lines, `TISSUE:CellLine` naming, a Doxorubicin row at NSC 123127), with a known signal injected — a handful of genes, including realistic names like `ABCB1` and `TOP2A`, are made to actually drive the simulated activity z-scores. This lets you verify the whole pipeline runs correctly before downloading the real files. The notebook is pre-configured to use the demo files by default — swap the paths above once you have the real ones.
