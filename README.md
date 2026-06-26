@@ -1,6 +1,6 @@
 # Predicting Doxorubicin Sensitivity from Gene Expression (NCI-60)
 
-Predicting cancer cell line sensitivity to **doxorubicin** (a widely used chemotherapy drug) from baseline gene expression, using the public **CellMiner** database (National Cancer Institute / NIH, [discover.nci.nih.gov/cellminer](https://discover.nci.nih.gov/cellminer/)), and checking whether the model recovers genes already known to drive doxorubicin resistance.
+Predicting cancer cell line sensitivity to **Doxorubicin** (a widely used chemotherapy drug) from baseline gene expression, using the public **CellMiner** database (National Cancer Institute / NIH, [discover.nci.nih.gov/cellminer](https://discover.nci.nih.gov/cellminer/)), and checking whether the model recovers genes already known to drive doxorubicin resistance.
 
 ## Why
 
