@@ -4,11 +4,12 @@ Predicting cancer cell line sensitivity to **Doxorubicin** (a widely used chemot
 
 ## Why
 
-Drug efficacy varies a lot across tumors, even for the same drug at the same dose. This project asks: can a cell line's baseline transcriptome predict how sensitive it is to doxorubicin, and does the model land on biologically sensible genes (drug-efflux transporters, the drug's molecular target) rather than noise? CellMiner's own developers use exactly this question — doxorubicin resistance via the efflux transporter ABCB1 — as their flagship example, which makes it a well-grounded place to start.
+Drug efficacy varies a lot across tumours, even for the same drug at the same dose. This project asks: can a cell line's baseline transcriptome predict its sensitivity to doxorubicin, and does the model land on biologically sensible genes (drug-efflux transporters, the drug's molecular target) rather than noise? CellMiner's own developers use exactly this question — doxorubicin resistance via the ABCB1 efflux transporter — as their flagship example, making it a well-grounded place to start.
 
 ## Result (on demo data — see note below)
 
 - **Test R² ≈ 0.29**, 5-fold CV R² ≈ 0.15 (Random Forest, top 80 most variable genes as features; NCI-60 has only 60 cell lines total, so both the feature count and model depth are kept modest to avoid overfitting)
+- Both metrics are on demo data — swap file paths per DATA_SOURCES.md for real CellMiner results.
 - Top predictive genes: **ABCB1** (by a wide margin — the classic doxorubicin efflux/multidrug-resistance gene), **TOP2A** (doxorubicin's molecular target), **ABCC1** (another efflux transporter), with TP53 and NFE2L2 further down the list
 
 ![Feature importance](notebooks/fig_feature_importance.png)
@@ -19,7 +20,7 @@ Drug efficacy varies a lot across tumors, even for the same drug at the same dos
 2. Load CellMiner gene expression z-scores (5-platform composite), reshape to cell-lines × genes
 3. Merge by cell line — both files share the same `TISSUE:CellLine` naming, so no separate ID system to translate
 4. Feature selection: top N most variable genes
-5. Train/evaluate a regularized Random Forest regressor (drug activity z-score prediction)
+5. Train/evaluate a regularised Random Forest regressor (drug activity z-score prediction)
 6. Inspect feature importances for biological plausibility
 
 ## Repo structure
@@ -46,7 +47,7 @@ jupyter notebook notebooks/doxorubicin_response_prediction.ipynb
 
 - Baseline (pre-treatment) expression only — doesn't capture transcriptional response to drug exposure
 - Only 60 cell lines total — much smaller than larger pharmacogenomic screens, so estimates here are noisier than they would be with a bigger panel
-- Cell lines lack tumor microenvironment, immune system, and pharmacokinetics
+- Cell lines lack a tumour microenvironment, an immune system, and pharmacokinetics
 - Feature importance reflects predictive power, not proven causality — flagged genes are hypotheses, not conclusions
 
 ## Possible extensions
