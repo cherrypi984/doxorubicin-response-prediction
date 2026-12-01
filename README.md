@@ -1,6 +1,6 @@
 # Predicting Doxorubicin Sensitivity from Gene Expression (NCI-60)
 
-Predicting cancer cell line sensitivity to **Doxorubicin** (a widely used chemotherapy drug) from baseline gene expression, using the public **CellMiner** database (National Cancer Institute / NIH, [discover.nci.nih.gov/cellminer](https://discover.nci.nih.gov/cellminer/)), and checking whether the model recovers genes already known to drive doxorubicin resistance.
+A pipeline to predict cancer cell line sensitivity to **Doxorubicin** (a widely used chemotherapy drug) from baseline gene expression, built for the public **CellMiner** database (National Cancer Institute / NIH, [discover.nci.nih.gov/cellminer](https://discover.nci.nih.gov/cellminer/)). It is currently tested on simulated demo data; running it on the real CellMiner files is the next step.
 
 ## Why
 
@@ -10,7 +10,7 @@ Drug efficacy varies a lot across tumours, even for the same drug at the same do
 
 - **Test R² ≈ 0.29**, 5-fold CV R² ≈ 0.15 (Random Forest, top 80 most variable genes as features; NCI-60 has only 60 cell lines total, so both the feature count and model depth are kept modest to avoid overfitting)
 - Both metrics are on demo data — swap file paths per DATA_SOURCES.md for real CellMiner results.
-- Top predictive genes: **ABCB1** (by a wide margin — the classic doxorubicin efflux/multidrug-resistance gene), **TOP2A** (doxorubicin's molecular target), **ABCC1** (another efflux transporter), with TP53 and NFE2L2 further down the list
+- Top predictive genes: **ABCB1** (by a wide margin — the classic doxorubicin efflux/multidrug-resistance gene), **TOP2A** (doxorubicin's molecular target), **ABCC1** (another efflux transporter), with TP53 and NFE2L2 further down the list. These are the genes built into the simulated data as drivers, so recovering them shows the pipeline works, not that the biology is confirmed.
 
 ![Feature importance](notebooks/fig_feature_importance.png)
 
@@ -29,7 +29,6 @@ Drug efficacy varies a lot across tumours, even for the same drug at the same do
 data/                 CellMiner files go here (see DATA_SOURCES.md)
 notebooks/            main analysis notebook
 src/generate_demo_data.py   builds synthetic demo files with a known signal
-src/pipeline_test.py        plain-script version of the pipeline, for quick local runs
 requirements.txt
 ```
 
