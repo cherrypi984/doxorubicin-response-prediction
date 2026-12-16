@@ -2,7 +2,7 @@
 
 Can a cancer cell line's baseline transcriptome predict how sensitive it is to
 **doxorubicin**? Using real data from the NCI's **CellMiner** database, the
-answer here is **no** — and the two ways it initially appeared to be *yes* are
+answer here is **no**, and the two ways it initially appeared to be *yes* are
 the interesting part. One was leakage-free but underpowered; the other was a
 genuine-looking correlation produced almost entirely by a cell line that was
 engineered to be drug-resistant.
