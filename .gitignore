@@ -2,6 +2,10 @@ venv/
 data/GDSC2-dataset.csv
 data/Cell_line_RMA_proc_basalExp.txt
 data/Cell_Lines_Details.xlsx
+data/expression_nci60.csv
+data/expression_nci60_rnaseq.csv
+data/activity_doxorubicin.csv
+data/cellline_annot.csv
 __pycache__/
 *.pyc
 .ipynb_checkpoints/
