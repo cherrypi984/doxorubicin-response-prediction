@@ -14,7 +14,7 @@ from sklearn.metrics import r2_score
 from scipy.stats import pearsonr
 import os
 
-BLUE, TEXT, MUTED, GRID = "#257de0", "#191919", "#666666", "#e3e3e3"
+BLUE, ORANGE, TEXT, MUTED, GRID = "#257de0", "#f47230", "#191919", "#666666", "#e3e3e3"
 plt.rcParams.update({
     "figure.dpi": 150, "savefig.dpi": 150, "savefig.bbox": "tight",
     "font.size": 10, "text.color": TEXT,
@@ -57,7 +57,8 @@ for i, v in enumerate(vals):
     off = span * 0.015
     ax.text(v + off if v >= 0 else v - off, i, f"{v:.3f}",
             va="center", ha="left" if v >= 0 else "right",
-            fontsize=9, color=TEXT)
+            fontsize=9, color=TEXT,
+            bbox=dict(boxstyle="square,pad=0.15", fc="white", ec="none"))
 ax.set_xlabel("Cross-validated R²  (same 5-fold split for every model)")
 ax.set_title("One literature-chosen gene outperforms genome-wide modelling",
              fontsize=11, loc="left", pad=12)
@@ -65,20 +66,48 @@ ax.set_xlim(min(0, min(vals)) - span * 0.12, max(vals) + span * 0.18)
 ax.grid(axis="x", color=GRID, lw=0.8); ax.set_axisbelow(True)
 fig.savefig(f"{OUT}/fig_model_comparison.png"); plt.close(fig)
 
-# ---------- Fig 2: ABCB1 scatter ----------
+# ---------- Fig 2: ABCB1 scatter, outliers flagged ----------
+from scipy.stats import spearmanr, rankdata
 g = "ABCB1"
 xv = X[g].values
+names = np.array(X.index)
+hi = xv > 1.0
 r, p = pearsonr(xv, yv)
-fig, ax = plt.subplots(figsize=(5.2, 4.2))
-ax.scatter(xv, yv, s=42, color=BLUE, alpha=0.75, edgecolor="white", linewidth=1.2)
+rho, prho = spearmanr(xv, yv)
+
+fig, axes = plt.subplots(1, 2, figsize=(10.4, 4.4))
+ax = axes[0]
+ax.scatter(xv[~hi], yv[~hi], s=42, color=BLUE, alpha=0.75,
+           edgecolor="white", linewidth=1.2, label=f"{g} \u2264 1.0  (n={(~hi).sum()})")
+ax.scatter(xv[hi], yv[hi], s=52, color=ORANGE, alpha=0.9,
+           edgecolor="white", linewidth=1.2, label=f"{g} > 1.0  (n={hi.sum()})")
 b = np.polyfit(xv, yv, 1)
 xs = np.linspace(xv.min(), xv.max(), 50)
-ax.plot(xs, np.polyval(b, xs), color=TEXT, lw=2, alpha=0.65)
+ax.plot(xs, np.polyval(b, xs), color=TEXT, lw=2, alpha=0.6)
+k = int(np.argmax(xv))
+ax.annotate("NCI/ADR-RES\n(selected for doxorubicin\nresistance; drop it and\nr falls to \u22120.30)",
+            xy=(xv[k], yv[k]), xytext=(xv[k] - 2.4, yv[k] + 0.7),
+            fontsize=8, color=TEXT,
+            arrowprops=dict(arrowstyle="->", color=MUTED, lw=1.2))
 ax.set_xlabel(f"{g} expression (z-score)")
 ax.set_ylabel("Doxorubicin sensitivity (z-score)")
-ax.set_title(f"{g} vs doxorubicin sensitivity\nr = {r:.3f},  p = {p:.1e},  n = {len(yv)}",
-             fontsize=11, loc="left", pad=12)
+ax.set_title(f"Raw values:  r = {r:.3f},  p = {p:.1e}", fontsize=10, loc="left", pad=10)
+ax.legend(frameon=False, fontsize=8, loc="lower left")
 ax.grid(color=GRID, lw=0.8); ax.set_axisbelow(True)
+
+ax = axes[1]
+ax.scatter(rankdata(xv)[~hi], rankdata(yv)[~hi], s=42, color=BLUE, alpha=0.75,
+           edgecolor="white", linewidth=1.2)
+ax.scatter(rankdata(xv)[hi], rankdata(yv)[hi], s=52, color=ORANGE, alpha=0.9,
+           edgecolor="white", linewidth=1.2)
+ax.set_xlabel(f"{g} expression (rank)")
+ax.set_ylabel("Doxorubicin sensitivity (rank)")
+ax.set_title(f"Ranks:  rho = {rho:.3f},  p = {prho:.2f}  \u2014 no trend",
+             fontsize=10, loc="left", pad=10)
+ax.grid(color=GRID, lw=0.8); ax.set_axisbelow(True)
+
+fig.suptitle("The ABCB1 association is carried by a few engineered outliers, not a panel-wide trend",
+             fontsize=11, x=0.02, ha="left", y=1.02)
 fig.savefig(f"{OUT}/fig_abcb1_scatter.png"); plt.close(fig)
 
 # ---------- Fig 3: permutation null ----------
