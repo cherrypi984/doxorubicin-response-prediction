@@ -60,7 +60,7 @@ for i, v in enumerate(vals):
             fontsize=9, color=TEXT,
             bbox=dict(boxstyle="square,pad=0.15", fc="white", ec="none"))
 ax.set_xlabel("Cross-validated R²  (same 5-fold split for every model)")
-ax.set_title("One literature-chosen gene outperforms genome-wide modelling",
+ax.set_title("Cross-validated R2 by model",
              fontsize=11, loc="left", pad=12)
 ax.set_xlim(min(0, min(vals)) - span * 0.12, max(vals) + span * 0.18)
 ax.grid(axis="x", color=GRID, lw=0.8); ax.set_axisbelow(True)
@@ -73,8 +73,8 @@ names = np.array(X.index)
 k_adr = int(np.argmax(X["ABCB1"].values))
 
 fig, axes = plt.subplots(2, 2, figsize=(10.6, 8.4))
-for row, (g, verdict) in enumerate([("ABCB1", "fails every robustness check"),
-                                    ("SLFN11", "passes every robustness check")]):
+for row, (g, verdict) in enumerate([("ABCB1", "fails the checks"),
+                                    ("SLFN11", "passes the checks")]):
     xv = X[g].values
     r, p = pearsonr(xv, yv)
     rho, prho = spearmanr(xv, yv)
@@ -95,7 +95,7 @@ for row, (g, verdict) in enumerate([("ABCB1", "fails every robustness check"),
                     arrowprops=dict(arrowstyle="->", color=MUTED, lw=1.2))
     ax.set_xlabel(f"{g} expression (z-score)")
     ax.set_ylabel("Doxorubicin sensitivity (z-score)")
-    ax.set_title(f"{g} \u2014 raw:  r = {r:+.3f}, p = {p:.1e}",
+    ax.set_title(f"{g}, raw values:  r = {r:+.3f}, p = {p:.1e}",
                  fontsize=10, loc="left", pad=8)
     if row == 0:
         ax.legend(frameon=False, fontsize=8, loc="lower left")
@@ -111,11 +111,11 @@ for row, (g, verdict) in enumerate([("ABCB1", "fails every robustness check"),
             color=TEXT, lw=2, alpha=0.6)
     ax.set_xlabel(f"{g} expression (rank)")
     ax.set_ylabel("Doxorubicin sensitivity (rank)")
-    ax.set_title(f"{g} \u2014 ranks:  rho = {rho:+.3f}, p = {prho:.3f}  \u2014 {verdict}",
+    ax.set_title(f"{g}, ranks:  rho = {rho:+.3f}, p = {prho:.3f}  ({verdict})",
                  fontsize=10, loc="left", pad=8)
     ax.grid(color=GRID, lw=0.8); ax.set_axisbelow(True)
 
-fig.suptitle("The largest effect was the artefact: ABCB1 vanishes on ranks, SLFN11 strengthens",
+fig.suptitle("ABCB1 vanishes on ranks. SLFN11 strengthens.",
              fontsize=12, x=0.02, ha="left", y=1.0)
 fig.tight_layout()
 fig.savefig(f"{OUT}/fig_abcb1_vs_slfn11.png"); plt.close(fig)
