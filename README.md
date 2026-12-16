@@ -1,196 +1,191 @@
 # Predicting Doxorubicin Sensitivity from Gene Expression (NCI-60)
 
-Can a cancer cell line's baseline transcriptome predict how sensitive it is to
-**doxorubicin**? Using real data from the NCI's **CellMiner** database, the
-answer here is **no** — and the two ways it initially appeared to be *yes* are
-the interesting part. One was leakage-free but underpowered; the other was a
-genuine-looking correlation produced almost entirely by a cell line that was
-engineered to be drug-resistant.
+Can a cancer cell line's baseline transcriptome predict its sensitivity to
+**doxorubicin**? Using real data from the NCI's **CellMiner** database, this
+project finds that the largest and most statistically significant effect in the
+analysis is an artefact, and that a much smaller one is real.
 
-## Headline result
+**The headline is methodological: cross-validation and a permutation null were
+not enough to tell them apart.** Both cleared p ≤ 0.005. Influence and
+rank-based diagnostics were what separated the signal from the artefact.
 
-| Model | Features | Cross-validated R² | Permutation p |
+## Results
+
+| Model | Features | CV R² | Permutation p |
 |---|---|---|---|
 | Genome-wide (nested CV, Ridge vs Random Forest) | 18,042 → 100 selected | 0.003 | 0.075 |
-| ABCB1 alone | 1 | 0.170 | ≤ 0.005 |
+| ABCB1 alone | 1 | **0.170** | ≤ 0.005 |
 | Known doxorubicin panel | 6 | 0.152 | ≤ 0.005 |
 | Tissue of origin only | 8 | 0.019 | 0.035 |
 | Tissue of origin + ABCB1 | 9 | 0.172 | ≤ 0.005 |
 
-All models share the same 5-fold outer split and the same 200-permutation null.
-With 200 permutations the smallest resolvable p is 1/201 ≈ 0.005; the targeted
-models hit that floor.
-
 ![Model comparison](notebooks/fig_model_comparison.png)
 
-Read naively, this says a single literature-chosen gene beats genome-wide
-machine learning. **That reading is wrong**, and the robustness checks below are
-the point of the project.
+Genome-wide modelling fails outright — R² = 0.003 sits inside its own
+permutation null (null mean −0.156, 95th percentile +0.018).
 
-## The ABCB1 result does not survive scrutiny
+![Permutation null](notebooks/fig_permutation_null.png)
 
-ABCB1 expression across the NCI-60 is strongly right-skewed (skew 2.76): 53 of
-60 lines sit near the floor, 7 are high expressers. A Pearson correlation on
-data shaped like that can be generated almost entirely by the extreme points.
+Read naively, the table says a single literature-chosen gene beats genome-wide
+machine learning. **That reading is wrong.**
 
-| Check | Result |
-|---|---|
-| Pearson r | −0.549 (p = 5.5 × 10⁻⁶) |
-| **Spearman rho** | **−0.084 (p = 0.53)** |
-| CV R², all 60 lines | +0.170 |
-| CV R², dropping NCI/ADR-RES | +0.067 |
-| CV R², dropping all 7 high expressers (n = 53) | −0.032 |
-| CV R², rank-transformed | −0.066 |
-| Pearson r among the 53 ordinary lines | **+0.108 (p = 0.44)** — sign flips |
+## The robustness battery
 
-![ABCB1 association](notebooks/fig_abcb1_scatter.png)
+Each candidate gene was put through the same checks: rank correlation,
+leave-one-out influence, outlier exclusion, rank-transformed CV, and CV-seed
+stability.
 
-A large Pearson r beside a near-zero Spearman rho is the signature of an
-association carried by outliers rather than by a monotone trend. Removing the
-high expressers does not weaken the effect — it **reverses its sign** and leaves
-it non-significant.
+| Gene | Skew | Pearson | Spearman | CV R² | Rank CV R² | Drop NCI/ADR-RES | r among 53 ordinary lines |
+|---|---|---|---|---|---|---|---|
+| **ABCB1** | +2.76 | **−0.549** | −0.084 | **0.170** | **−0.066** | 0.067 | +0.108 (p = 0.44) |
+| TOP2A | −0.37 | +0.383 | +0.287 | 0.021 | 0.034 | 0.004 | +0.328 |
+| **SLFN11** | +0.33 | +0.292 | **+0.373** | 0.055 | **+0.113** | **0.113** | **+0.465 (p = 0.0005)** |
 
-### Why NCI/ADR-RES invalidates the comparison
+How to read it:
 
-The single most influential point is **OV:NCI/ADR-RES** (ABCB1 z = 4.11,
-sensitivity z = −4.45). Dropping that one line alone moves r from −0.549 to
-−0.301.
+- **Rank CV R² above the raw CV R²** means the association is monotone across
+  the panel rather than produced by extreme values. SLFN11 goes up; ABCB1 goes
+  negative.
+- **Dropping NCI/ADR-RES** should not matter. ABCB1 loses 60% of its R²; SLFN11
+  gains.
+- **Restricting to ordinary lines** should not flip a sign. ABCB1 flips from
+  −0.549 to +0.108 and loses significance; SLFN11 strengthens to +0.465.
+
+![ABCB1 vs SLFN11](notebooks/fig_abcb1_vs_slfn11.png)
+
+### Why ABCB1 fails
+
+ABCB1 expression is strongly right-skewed: 53 of 60 lines sit near the floor
+and 7 are high expressers. The single most influential line is
+**OV:NCI/ADR-RES** (ABCB1 z = 4.11, sensitivity z = −4.45); dropping it alone
+moves r from −0.549 to −0.301.
 
 NCI/ADR-RES is an adriamycin-resistant line derived from OVCAR-8 that
-overexpresses MDR1 / P-glycoprotein, and it was added to the NCI-60 panel
-precisely *because* it is a multidrug-resistance model. It is also an
-ICLAC-registered misidentified line: it was labelled MCF-7/ADR for years and
-assumed to be a breast line before DNA fingerprinting showed otherwise.
+overexpresses MDR1 / P-glycoprotein, and it was added to the NCI-60 *because* it
+is a multidrug-resistance model. It is also an ICLAC-registered misidentified
+line: it was labelled MCF-7/ADR for years and assumed to be a breast line until
+DNA fingerprinting showed otherwise.
 
 - Liscovitch & Ravid (2007), *Cancer Lett* 245:350–2 — [PMID 16504380](https://pubmed.ncbi.nlm.nih.gov/16504380/)
 - [NCI DTP statement on NCI/ADR-RES](https://dtp.cancer.gov/discovery_development/nci-60/nci-adrres.htm)
 - [Cellosaurus CVCL_1452](https://www.cellosaurus.org/CVCL_1452)
 
-Using an artificially drug-selected line to test whether expression predicts
-drug sensitivity is circular. That line exists *because* somebody selected it
-for exactly the ABCB1-resistance relationship the model is being credited with
-discovering.
+Testing whether ABCB1 expression predicts doxorubicin resistance using a line
+that was *selected* for ABCB1-mediated doxorubicin resistance is circular.
+
+The remaining six high expressers are not engineered, but they are not neutral
+either — three of the eight renal lines are in that group, and renal carcinoma
+constitutively overexpresses P-glycoprotein. The high-ABCB1 tail is one
+engineered line plus a lineage effect, which is why the association does not
+generalise.
+
+| Line | ABCB1 z | Tissue |
+|---|---|---|
+| OV:NCI/ADR-RES | +4.11 | ovarian — *engineered MDR model* |
+| CO:HCT-15 | +3.12 | colon |
+| RE:CAKI-1 | +2.35 | renal |
+| RE:UO-31 | +2.09 | renal |
+| ME:SK-MEL-5 | +1.58 | melanoma |
+| LC:EKVX | +1.33 | lung |
+| RE:A498 | +1.18 | renal |
+
+### Why SLFN11 holds
+
+SLFN11 passes every check, and its effect *strengthens* under each one. It also
+reproduces an established finding: Zoppoli et al. used this same NCI-60 panel to
+show SLFN11 expression correlates with response to topoisomerase I and II
+inhibitors, alkylating agents and DNA synthesis inhibitors. Doxorubicin is a
+topoisomerase II inhibitor — exactly that class.
+
+- Zoppoli et al. (2012), *PNAS* 109:15030–5 — [PMID 22927417](https://pubmed.ncbi.nlm.nih.gov/22927417/)
+- Shee et al. (2019), *PLoS ONE* 14:e0224267 — SLFN11 as the only transcript
+  correlated with DNA-damaging-agent sensitivity across three independent
+  cell-line datasets
+
+This was not selected by inspecting the correlation table; SLFN11 was in the
+a priori panel as a DNA-damage response marker before any of these checks ran.
 
 ## Conclusion
 
-**Baseline expression does not predict doxorubicin sensitivity across the
-NCI-60**, by either route tested:
-
-- **Genome-wide modelling fails outright.** R² = 0.003 sits inside its own
-  permutation null (null mean −0.156, 95th percentile +0.018; p = 0.075).
-- **The single-gene model only appears to work.** Its apparent R² = 0.170 is
-  produced by 7 outlying lines and above all by one engineered resistance model.
-  Among the 53 ordinary lines there is no association (r = +0.108, p = 0.44).
-- **Tissue of origin is not the explanation either.** Tissue alone reaches only
-  R² = 0.019, and adding it to ABCB1 changes nothing (0.172 vs 0.170). The
-  confound here is outlier leverage, not lineage.
-
-The useful finding is methodological: at n = 60 with p ≈ 18,000, cross-validated
-R² and a permutation p-value are **not sufficient** to establish a result.
-Both targeted models cleared the permutation null at p ≤ 0.005 and both are
-artefacts. Influence and rank-based checks were what caught it.
+- **Genome-wide modelling does not work at this sample size.** R² = 0.003,
+  inside its own null. Its top-ranked features included pseudogenes and
+  uncharacterised loci (MRPS7P2, KRT16P1, LOC400036, RPL23AP14) — the signature
+  of fitting noise.
+- **The largest apparent effect, ABCB1, is an artefact** of one engineered cell
+  line plus a renal lineage effect. It would have been reported as the project's
+  main finding on the strength of CV R² = 0.170 and p ≤ 0.005.
+- **SLFN11 is a genuine association** (ρ = +0.373, p = 0.003; r = +0.465,
+  p = 0.0005 among ordinary lines), modest in absolute terms and consistent with
+  published NCI-60 biology.
+- **Effect size and p-value did not rank these correctly.** ABCB1 had the larger
+  effect and the smaller p-value and was wrong. The diagnostics that separated
+  them cost a few lines of code and are not standard practice in undergraduate
+  ML pipelines.
 
 ## Data
 
-- **Source:** CellMiner / NCI Developmental Therapeutics Program, accessed
-  through the `rcellminer` and `rcellminerData` Bioconductor packages — no
-  manual downloads, so the export reproduces in one command.
+- **Source:** CellMiner / NCI Developmental Therapeutics Program, via the
+  `rcellminer` and `rcellminerData` Bioconductor packages — no manual downloads.
 - **Drug:** doxorubicin, **NSC 123127**. CellMiner lists several matching
-  compounds; 123127 is the standard entry in the CellMiner literature. NSC
-  759155 is also labelled "Doxorubicin", and the rest (aldoxorubicin,
-  morpholinodoxorubicin, deoxydoxorubicin and others) are analogues and are
-  **not** interchangeable.
-- **Response:** drug activity z-score. Higher = more sensitive. All 60 lines
-  have a value.
-- **Expression:** CellMiner `exp` matrix — 5-platform composite microarray
-  z-scores, 25,040 genes; **18,042 × 60** after dropping genes with missing
-  values.
-- CellMiner also ships RNA-seq (`xsq`, log2 FPKM+1). Microarray was used because
-  it is the five-platform composite; repeating on `xsq` is listed under
-  extensions.
+  compounds; 123127 is the standard entry. NSC 759155 is also labelled
+  "Doxorubicin"; the rest (aldoxorubicin, morpholinodoxorubicin,
+  deoxydoxorubicin) are analogues and are **not** interchangeable.
+- **Response:** activity z-score, higher = more sensitive. All 60 lines present.
+- **Expression:** CellMiner `exp`, the 5-platform composite microarray z-scores
+  — 25,040 genes, **18,042 × 60** after dropping genes with missing values.
+- CellMiner also ships RNA-seq (`xsq`); repeating on it is listed under extensions.
 
 ## Method
 
 n = 60, p = 18,042. Every decision follows from that.
 
-1. **Unsupervised variance prefilter** to the top 5,000 genes. It never sees the
-   response, so it is safe outside cross-validation.
-2. **Nested cross-validation.** An inner 4-fold loop chooses the gene count
-   (F-test, k ∈ 10–100) and the model (ridge or random forest, with
-   hyperparameters); an outer 5-fold loop scores it. Selecting genes on the full
-   dataset and then cross-validating leaks the held-out fold into selection and
-   inflates R² — the most common error in this analysis.
-3. **Permutation testing.** 200 shuffles of the response through the identical
-   procedure, because at n = 60 a signal-free model routinely posts a positive
-   R² by chance.
-4. **Targeted comparison** — small models from published doxorubicin biology
-   (ABCB1 as the efflux transporter, TOP2A as the molecular target, SLFN11 as a
-   DNA-damage marker), specified from the literature rather than chosen by
-   inspecting this dataset, and scored on the same folds.
-5. **Robustness checks** — Spearman, leave-one-out influence, outlier exclusion,
-   rank transformation, and CV-seed stability. This is the step that overturned
-   the result.
+1. **Unsupervised variance prefilter** to 5,000 genes — never sees the response,
+   so it is safe outside cross-validation.
+2. **Nested cross-validation.** Inner 4-fold loop picks gene count (F-test,
+   k ∈ 10–100) and model (ridge or random forest); outer 5-fold loop scores it.
+   Selecting genes on the full dataset and then cross-validating leaks the
+   held-out fold into selection and inflates R².
+3. **Permutation testing**, 200 shuffles through the identical procedure.
+4. **Targeted models** from published doxorubicin biology (ABCB1 efflux
+   transporter, TOP2A target, SLFN11 DNA-damage marker), specified in advance.
+5. **Robustness battery** — the step that reversed the conclusion.
 
-## Supporting observations
-
-Marginal correlations with sensitivity:
-
-| Gene | r | p | Expected direction |
-|---|---|---|---|
-| ABCB1 | −0.549 | 5.5 × 10⁻⁶ | efflux pump → resistance ✓ (but see above) |
-| TOP2A | +0.383 | 0.0025 | molecular target → sensitivity ✓ |
-| SLFN11 | +0.292 | 0.024 | DNA-damage response ✓ |
-| ABCC1 | −0.152 | 0.247 | not significant |
-| ABCG2 | +0.099 | 0.453 | not significant |
-| TP53 | +0.058 | 0.658 | not significant |
-
-TOP2A and SLFN11 have not been put through the same influence analysis as ABCB1
-and should be treated as unverified.
-
-The genome-wide model's top-ranked features included several pseudogenes and
-uncharacterised loci (MRPS7P2, KRT16P1, LOC400036, RPL23AP14) — the signature of
-a model fitting noise.
-
-CV R² for the ABCB1 model across 20 different CV seeds: mean 0.160, **sd 0.038**,
-range 0.072–0.242. A single reported R² from one split is not a stable quantity
-at this sample size.
+CV R² for the ABCB1 model across 20 CV seeds: mean 0.160, **sd 0.038**. A single
+R² from one split is not a stable quantity at n = 60.
 
 ## Project history
 
-**June 2026 — v1.** Pipeline built against synthetic demo data with an injected
-signal. The headline figure then (R² ≈ 0.29) described the simulation, not the
-drug, and has been removed.
+**June 2026 — v1.** Built against synthetic demo data with an injected signal.
+The headline then (R² ≈ 0.29) described the simulation, not the drug, and has
+been removed.
 
-**December 2026 — v2, this version.** Rebuilt on real CellMiner data and
-re-examined from scratch:
+**December 2026 — v2.** Rebuilt on real CellMiner data:
 
-- **Real data**, pulled programmatically through `rcellminer`.
-- **Fixed a leakage bug.** v1 selected features on the full dataset and then
-  cross-validated. Selection and tuning now run inside the folds.
-- **Added a null distribution.** v1 reported an R² with nothing to compare it to.
+- Real data via `rcellminer`, reproducible in one command.
+- **Fixed a leakage bug** — v1 selected features outside the CV folds.
+- **Added a permutation null** — v1 reported an R² with nothing to compare to.
 - **Benchmarked the model choice** instead of assuming Random Forest.
 - **Tested tissue of origin** as a confounder.
-- **Added influence and rank-based robustness checks** — and these overturned
-  the headline. The single-gene result that cleared the permutation null at
-  p ≤ 0.005 turned out to be an artefact of one engineered cell line. Without
-  this step the project would have reported a false positive with a
-  respectable-looking p-value attached.
+- **Added influence and rank-based checks — and these overturned the headline.**
+  The single-gene result that cleared the permutation null at p ≤ 0.005 was an
+  artefact of one engineered cell line. Without this step the project would have
+  reported a false positive with a respectable p-value attached.
 
 v1 numbers should not be cited; they remain in git history only.
 
 ## Limitations
 
-- n = 60 is small. CV R² at this size has an sd of ~0.04 across splits.
-- The permutation null for the genome-wide model covers the configuration chosen
-  by the inner loop, not the whole model search, so that p is mildly optimistic.
-  It is non-significant regardless.
-- Baseline expression only — nothing here speaks to transcriptional response
-  after drug exposure.
-- Cell lines are not patients: no microenvironment, no immune system, no
+- n = 60 is small; CV R² has sd ≈ 0.04 across splits.
+- The genome-wide permutation null covers the configuration chosen by the inner
+  loop, not the whole search, so that p is mildly optimistic. Non-significant
+  regardless.
+- Baseline expression only — nothing here speaks to response after exposure.
+- Cell lines are not patients: no microenvironment, immune system or
   pharmacokinetics.
 - The NCI-60 contains deliberately drug-selected derivatives. Any drug-response
-  analysis on this panel should check whether such lines are driving the result.
-- A null result is not proof of no effect. It bounds what this panel can support.
+  analysis on this panel should check whether they drive the result.
+- SLFN11's effect is real but modest (CV R² ≈ 0.11 on ranks). It is an
+  association, not a deployable predictor.
 
 ## Running it
 
@@ -202,14 +197,13 @@ v1 numbers should not be cited; they remain in git history only.
 
 pip install -r requirements.txt
 
-python src/02_model.py 200          # genome-wide nested CV + permutation null
+python src/02_model.py 200           # genome-wide nested CV + permutation null
 python src/03_targeted_models.py 200 # targeted model comparison
-python src/05_robustness.py          # influence / rank / stability checks
+python src/05_robustness.py          # robustness battery
 python src/04_figures.py             # regenerate figures
 ```
 
-Run from the repo root — the scripts read `data/` relative to the working
-directory. The exported CSVs are gitignored and regenerate in seconds.
+Run from the repo root. Exported CSVs are gitignored and regenerate in seconds.
 
 ## Repo structure
 
@@ -217,26 +211,20 @@ directory. The exported CSVs are gitignored and regenerate in seconds.
 src/01_export_cellminer.R      CellMiner -> CSV (expression, activity, tissue)
 src/02_model.py                genome-wide nested CV + permutation null
 src/03_targeted_models.py      ABCB1 / known-panel / tissue comparison
-src/05_robustness.py           influence, rank, and stability checks
+src/05_robustness.py           rank, influence, exclusion, stability checks
 src/04_figures.py              regenerates all figures
 data/                          exported CSVs (gitignored, regenerable)
-results_cv_predictions.csv     observed vs cross-validated predictions
-results_gene_scores.csv        genome-wide gene ranking (descriptive only)
-results_permutation_null.txt   null R2 distribution
-results_targeted_models.csv    targeted model comparison
-results_robustness.csv         robustness check summary
+results_*.csv / .txt           predictions, gene scores, nulls, robustness table
 notebooks/fig_*.png            figures
 ```
 
 ## Possible extensions
 
-- Rerun with drug-selected derivatives excluded from the panel up front, and ask
-  whether any gene predicts sensitivity among unselected lines.
-- Apply the same influence analysis to TOP2A and SLFN11, which have not yet been
-  checked.
+- Exclude drug-selected derivatives from the panel up front and rerun everything.
 - Repeat on CellMiner's RNA-seq matrix (`xsq`) to rule out a platform artefact.
-- Move to GDSC (~900 cell lines), where n may finally support multivariate
-  modelling, and test whether genome-wide methods overtake single-gene models
-  as n grows.
-- Sweep many NCI-60 drugs and ask how often an apparent single-gene predictor is
-  traceable to a handful of high-leverage lines.
+- Test SLFN11 against other topoisomerase II inhibitors in the panel — it should
+  generalise across the drug class if the association is mechanistic.
+- Move to GDSC (~900 lines), where n may support multivariate modelling, and ask
+  whether genome-wide methods overtake single-gene models as n grows.
+- Sweep many NCI-60 drugs and quantify how often an apparent single-gene
+  predictor traces to a handful of high-leverage lines.

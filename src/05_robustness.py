@@ -1,24 +1,24 @@
 """
-Does the ABCB1 result survive scrutiny? (Short answer: no.)
+Which associations survive scrutiny?
 
-03_targeted_models.py found ABCB1 alone reaching CV R2 = 0.170. ABCB1
-expression across the NCI-60 is strongly right-skewed: most lines sit near the
-floor and a handful are high expressers. A Pearson correlation on data shaped
-like that can be produced almost entirely by the few extreme points, so it has
-to be checked rather than assumed.
+03_targeted_models.py found ABCB1 alone reaching CV R2 = 0.170 - the largest
+effect in the project. This script subjects each candidate gene to the same
+battery: rank-based correlation, leave-one-out influence, outlier exclusion,
+rank-transformed cross-validation, and CV-seed stability.
 
-The decisive case is NCI/ADR-RES. It is an adriamycin-resistant line derived
-from OVCAR-8, deliberately included in the NCI-60 as a multidrug-resistance
-model because it overexpresses MDR1/P-glycoprotein (ABCB1). It is also an
-ICLAC-registered misidentified line: it was long labelled MCF-7/ADR and
-believed to be a breast line.
+The result reverses the ranking. ABCB1, the biggest effect, fails every check.
+SLFN11, a much smaller effect, passes all of them.
+
+Why ABCB1 fails: its expression is strongly right-skewed (skew 2.76) and the
+single most influential line is NCI/ADR-RES - an adriamycin-resistant line
+derived from OVCAR-8, included in the NCI-60 *because* it overexpresses
+MDR1/P-glycoprotein, and an ICLAC-registered misidentified line long labelled
+MCF-7/ADR.
   Liscovitch & Ravid (2007) Cancer Lett 245:350-2  PMID 16504380
   https://dtp.cancer.gov/discovery_development/nci-60/nci-adrres.htm
   Cellosaurus CVCL_1452
-
-Including an artificially drug-selected line when asking "does expression
-predict sensitivity" is circular: that line exists because it was selected to
-have exactly this expression-resistance relationship.
+Using a line that was selected for ABCB1-mediated doxorubicin resistance to
+test whether ABCB1 predicts doxorubicin resistance is circular.
 
 Usage: python src/05_robustness.py
 """
@@ -30,12 +30,15 @@ from sklearn.linear_model import LinearRegression
 from sklearn.model_selection import KFold, cross_val_predict
 from sklearn.metrics import r2_score
 
-GENE = "ABCB1"
-HIGH = 1.0          # z-score threshold for "high expresser"
+GENES = ["ABCB1", "TOP2A", "SLFN11"]
+FLAGGED = "OV:NCI/ADR-RES"
+HIGH = 1.0
 SEEDS = 20
+N_PERM = 500
 
 expr = pd.read_csv("data/expression_nci60.csv", index_col=0)
 act = pd.read_csv("data/activity_doxorubicin.csv", index_col=0)
+ann = pd.read_csv("data/cellline_annot.csv", index_col=0)
 X = expr.T
 y = act.iloc[:, 0]
 X.index, y.index = X.index.astype(str), y.index.astype(str)
@@ -43,60 +46,79 @@ c = X.index.intersection(y.index)
 X, y = X.loc[c], y.loc[c]
 X, y = X.loc[y.notna()], y.loc[y.notna()]
 X = X.loc[:, X.notna().all()]
-a, yv, names = X[GENE].values, y.values, np.array(y.index)
+yv, names = y.values, np.array(X.index)
+tissue = ann.loc[X.index, "tissues"] if "tissues" in ann.columns else None
 
-def cv_r2(xx, yy, seed=0):
+def cv_r2(a, yy, seed=0):
     return r2_score(yy, cross_val_predict(
-        LinearRegression(), np.asarray(xx).reshape(-1, 1), yy,
+        LinearRegression(), np.asarray(a).reshape(-1, 1), yy,
         cv=KFold(5, shuffle=True, random_state=seed)))
 
-print(f"=== {GENE} expression distribution (n={len(a)}) ===")
-print(f"min {a.min():.2f}  median {np.median(a):.2f}  max {a.max():.2f}  "
-      f"skew {pd.Series(a).skew():.2f}")
-print(f"lines with {GENE} > {HIGH}: {(a > HIGH).sum()}")
-print(f"  {', '.join(sorted(names[a > HIGH]))}")
+def perm_p(a, yy, obs, n=N_PERM):
+    rng = np.random.default_rng(0)
+    hits = sum(cv_r2(a, rng.permutation(yy)) >= obs for _ in range(n))
+    return (hits + 1) / (n + 1)
 
-print(f"\n=== correlation: parametric vs rank-based ===")
-pr, pp = pearsonr(a, yv)
-sr, sp = spearmanr(a, yv)
-print(f"Pearson   r   = {pr:+.3f}   p = {pp:.2e}")
-print(f"Spearman  rho = {sr:+.3f}   p = {sp:.3f}")
-print("A large Pearson r with a near-zero Spearman rho means the association")
-print("is carried by extreme values, not by a monotone trend across the panel.")
+# ---- who are the high-ABCB1 lines? ----
+hi = X["ABCB1"].values > HIGH
+print(f"=== the {hi.sum()} cell lines with ABCB1 > {HIGH} ===")
+for n_, v_ in sorted(zip(names[hi], X['ABCB1'].values[hi]), key=lambda z: -z[1]):
+    t_ = f"  [{tissue[n_]}]" if tissue is not None else ""
+    flag = "   <- engineered MDR model" if n_ == FLAGGED else ""
+    print(f"  {n_:<18} ABCB1 = {v_:+.2f}{t_}{flag}")
+if tissue is not None:
+    print("\nOnly one of these is an engineered line. Renal carcinoma lines")
+    print("constitutively express high MDR1/P-gp, and renal is over-represented:")
+    comp = pd.DataFrame({"panel": tissue.value_counts(),
+                         "high_ABCB1": tissue[hi].value_counts()}).fillna(0).astype(int)
+    print(comp.to_string())
 
-print(f"\n=== leave-one-out influence on Pearson r ===")
-loo = np.array([pearsonr(np.delete(a, j), np.delete(yv, j))[0]
-                for j in range(len(a))])
-w = int(np.argmax(loo))
-print(f"range {loo.min():+.3f} to {loo.max():+.3f}")
-print(f"single most influential line: {names[w]}  "
-      f"(drop it and r goes {pr:+.3f} -> {loo[w]:+.3f})")
+# ---- the battery ----
+keep = names != FLAGGED
+m = ~hi
+print(f"\n=== robustness battery ===")
+hdr = (f"{'gene':<8}{'skew':>7}{'Pearson':>9}{'Spearman':>10}"
+       f"{'CV R2':>8}{'permP':>8}{'rankCV':>8}{'noADR':>8}{'no-hi r':>9}{'seedSD':>8}")
+print(hdr); print("-" * len(hdr))
+rows = []
+for g in GENES:
+    a = X[g].values
+    obs = cv_r2(a, yv)
+    row = dict(
+        gene=g, skew=pd.Series(a).skew(),
+        pearson=pearsonr(a, yv)[0], pearson_p=pearsonr(a, yv)[1],
+        spearman=spearmanr(a, yv)[0], spearman_p=spearmanr(a, yv)[1],
+        cv_r2=obs, perm_p=perm_p(a, yv, obs),
+        cv_r2_ranks=cv_r2(rankdata(a), rankdata(yv)),
+        cv_r2_no_adrres=cv_r2(a[keep], yv[keep]),
+        r_ordinary_lines=pearsonr(a[m], yv[m])[0],
+        p_ordinary_lines=pearsonr(a[m], yv[m])[1],
+        seed_sd=np.std([cv_r2(a, yv, s) for s in range(SEEDS)]))
+    rows.append(row)
+    print(f"{g:<8}{row['skew']:>7.2f}{row['pearson']:>9.3f}{row['spearman']:>10.3f}"
+          f"{row['cv_r2']:>8.3f}{row['perm_p']:>8.4f}{row['cv_r2_ranks']:>8.3f}"
+          f"{row['cv_r2_no_adrres']:>8.3f}{row['r_ordinary_lines']:>9.3f}"
+          f"{row['seed_sd']:>8.3f}")
 
-print(f"\n=== does the model survive? ===")
-m = a <= HIGH
-i_top = int(np.argmax(a))
-rows = [
-    ("all lines", cv_r2(a, yv), len(a)),
-    (f"drop {names[i_top]}", cv_r2(np.delete(a, i_top), np.delete(yv, i_top)),
-     len(a) - 1),
-    (f"drop all {GENE} > {HIGH}", cv_r2(a[m], yv[m]), int(m.sum())),
-    ("rank-transformed", cv_r2(rankdata(a), rankdata(yv)), len(a)),
-]
-for label, v, n in rows:
-    print(f"  CV R2 {label:<28} n={n:<3} {v:+.3f}")
+print("""
+How to read this:
+  rankCV  > CV R2  -> association is monotone, not outlier-driven   (good)
+  rankCV  < 0      -> association exists only in the extreme values (bad)
+  noADR   > CV R2  -> does not depend on the engineered line        (good)
+  no-hi r sign flip-> the effect was never there                    (bad)
+""")
 
-print(f"\nexcluding {GENE} > {HIGH} (n={m.sum()}):")
-print(f"  Pearson  r   = {pearsonr(a[m], yv[m])[0]:+.3f}  "
-      f"p = {pearsonr(a[m], yv[m])[1]:.3f}")
-print(f"  Spearman rho = {spearmanr(a[m], yv[m])[0]:+.3f}  "
-      f"p = {spearmanr(a[m], yv[m])[1]:.3f}")
+pd.DataFrame(rows).to_csv("results_robustness.csv", index=False)
 
-seeds = np.array([cv_r2(a, yv, s) for s in range(SEEDS)])
-print(f"\n=== CV R2 stability across {SEEDS} CV seeds ===")
-print(f"mean {seeds.mean():.3f}  sd {seeds.std():.3f}  "
-      f"range {seeds.min():.3f} to {seeds.max():.3f}")
-print("A single reported R2 from one split is not a stable quantity at n=60.")
+print("=== leave-one-out influence ===")
+for g in GENES:
+    a = X[g].values
+    loo = np.array([pearsonr(np.delete(a, j), np.delete(yv, j))[0]
+                    for j in range(len(a))])
+    k = int(np.argmin(np.abs(loo)))
+    sign_stable = np.all(np.sign(loo) == np.sign(loo[0]))
+    print(f"  {g:<8} r range {loo.min():+.3f}..{loo.max():+.3f}   "
+          f"most influential: {names[k]:<16} -> {loo[k]:+.3f}   "
+          f"sign stable: {sign_stable}")
 
-pd.DataFrame(rows, columns=["analysis", "cv_r2", "n"]).to_csv(
-    "results_robustness.csv", index=False)
 print("\nWrote results_robustness.csv")

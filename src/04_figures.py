@@ -66,49 +66,59 @@ ax.set_xlim(min(0, min(vals)) - span * 0.12, max(vals) + span * 0.18)
 ax.grid(axis="x", color=GRID, lw=0.8); ax.set_axisbelow(True)
 fig.savefig(f"{OUT}/fig_model_comparison.png"); plt.close(fig)
 
-# ---------- Fig 2: ABCB1 scatter, outliers flagged ----------
+# ---------- Fig 2: ABCB1 (artefact) vs SLFN11 (robust) ----------
 from scipy.stats import spearmanr, rankdata
-g = "ABCB1"
-xv = X[g].values
+hi = X["ABCB1"].values > 1.0
 names = np.array(X.index)
-hi = xv > 1.0
-r, p = pearsonr(xv, yv)
-rho, prho = spearmanr(xv, yv)
+k_adr = int(np.argmax(X["ABCB1"].values))
 
-fig, axes = plt.subplots(1, 2, figsize=(10.4, 4.4))
-ax = axes[0]
-ax.scatter(xv[~hi], yv[~hi], s=42, color=BLUE, alpha=0.75,
-           edgecolor="white", linewidth=1.2, label=f"{g} \u2264 1.0  (n={(~hi).sum()})")
-ax.scatter(xv[hi], yv[hi], s=52, color=ORANGE, alpha=0.9,
-           edgecolor="white", linewidth=1.2, label=f"{g} > 1.0  (n={hi.sum()})")
-b = np.polyfit(xv, yv, 1)
-xs = np.linspace(xv.min(), xv.max(), 50)
-ax.plot(xs, np.polyval(b, xs), color=TEXT, lw=2, alpha=0.6)
-k = int(np.argmax(xv))
-ax.annotate("NCI/ADR-RES\n(selected for doxorubicin\nresistance; drop it and\nr falls to \u22120.30)",
-            xy=(xv[k], yv[k]), xytext=(xv[k] - 2.4, yv[k] + 0.7),
-            fontsize=8, color=TEXT,
-            arrowprops=dict(arrowstyle="->", color=MUTED, lw=1.2))
-ax.set_xlabel(f"{g} expression (z-score)")
-ax.set_ylabel("Doxorubicin sensitivity (z-score)")
-ax.set_title(f"Raw values:  r = {r:.3f},  p = {p:.1e}", fontsize=10, loc="left", pad=10)
-ax.legend(frameon=False, fontsize=8, loc="lower left")
-ax.grid(color=GRID, lw=0.8); ax.set_axisbelow(True)
+fig, axes = plt.subplots(2, 2, figsize=(10.6, 8.4))
+for row, (g, verdict) in enumerate([("ABCB1", "fails every robustness check"),
+                                    ("SLFN11", "passes every robustness check")]):
+    xv = X[g].values
+    r, p = pearsonr(xv, yv)
+    rho, prho = spearmanr(xv, yv)
 
-ax = axes[1]
-ax.scatter(rankdata(xv)[~hi], rankdata(yv)[~hi], s=42, color=BLUE, alpha=0.75,
-           edgecolor="white", linewidth=1.2)
-ax.scatter(rankdata(xv)[hi], rankdata(yv)[hi], s=52, color=ORANGE, alpha=0.9,
-           edgecolor="white", linewidth=1.2)
-ax.set_xlabel(f"{g} expression (rank)")
-ax.set_ylabel("Doxorubicin sensitivity (rank)")
-ax.set_title(f"Ranks:  rho = {rho:.3f},  p = {prho:.2f}  \u2014 no trend",
-             fontsize=10, loc="left", pad=10)
-ax.grid(color=GRID, lw=0.8); ax.set_axisbelow(True)
+    ax = axes[row, 0]
+    ax.scatter(xv[~hi], yv[~hi], s=40, color=BLUE, alpha=0.75,
+               edgecolor="white", linewidth=1.1,
+               label=f"ABCB1 \u2264 1.0  (n={(~hi).sum()})")
+    ax.scatter(xv[hi], yv[hi], s=50, color=ORANGE, alpha=0.9,
+               edgecolor="white", linewidth=1.1,
+               label=f"ABCB1 > 1.0  (n={hi.sum()})")
+    xs = np.linspace(xv.min(), xv.max(), 50)
+    ax.plot(xs, np.polyval(np.polyfit(xv, yv, 1), xs), color=TEXT, lw=2, alpha=0.6)
+    if g == "ABCB1":
+        ax.annotate("NCI/ADR-RES\nengineered for doxorubicin\nresistance; drop it and\nr falls to \u22120.30",
+                    xy=(xv[k_adr], yv[k_adr]), xytext=(xv[k_adr] - 2.5, yv[k_adr] + 0.9),
+                    fontsize=8, color=TEXT,
+                    arrowprops=dict(arrowstyle="->", color=MUTED, lw=1.2))
+    ax.set_xlabel(f"{g} expression (z-score)")
+    ax.set_ylabel("Doxorubicin sensitivity (z-score)")
+    ax.set_title(f"{g} \u2014 raw:  r = {r:+.3f}, p = {p:.1e}",
+                 fontsize=10, loc="left", pad=8)
+    if row == 0:
+        ax.legend(frameon=False, fontsize=8, loc="lower left")
+    ax.grid(color=GRID, lw=0.8); ax.set_axisbelow(True)
 
-fig.suptitle("The ABCB1 association is carried by a few engineered outliers, not a panel-wide trend",
-             fontsize=11, x=0.02, ha="left", y=1.02)
-fig.savefig(f"{OUT}/fig_abcb1_scatter.png"); plt.close(fig)
+    ax = axes[row, 1]
+    rx, ry = rankdata(xv), rankdata(yv)
+    ax.scatter(rx[~hi], ry[~hi], s=40, color=BLUE, alpha=0.75,
+               edgecolor="white", linewidth=1.1)
+    ax.scatter(rx[hi], ry[hi], s=50, color=ORANGE, alpha=0.9,
+               edgecolor="white", linewidth=1.1)
+    ax.plot(np.sort(rx), np.polyval(np.polyfit(rx, ry, 1), np.sort(rx)),
+            color=TEXT, lw=2, alpha=0.6)
+    ax.set_xlabel(f"{g} expression (rank)")
+    ax.set_ylabel("Doxorubicin sensitivity (rank)")
+    ax.set_title(f"{g} \u2014 ranks:  rho = {rho:+.3f}, p = {prho:.3f}  \u2014 {verdict}",
+                 fontsize=10, loc="left", pad=8)
+    ax.grid(color=GRID, lw=0.8); ax.set_axisbelow(True)
+
+fig.suptitle("The largest effect was the artefact: ABCB1 vanishes on ranks, SLFN11 strengthens",
+             fontsize=12, x=0.02, ha="left", y=1.0)
+fig.tight_layout()
+fig.savefig(f"{OUT}/fig_abcb1_vs_slfn11.png"); plt.close(fig)
 
 # ---------- Fig 3: permutation null ----------
 fig, ax = plt.subplots(figsize=(6.2, 3.6))
@@ -138,6 +148,6 @@ ax.grid(color=GRID, lw=0.8); ax.set_axisbelow(True)
 fig.savefig(f"{OUT}/fig_observed_vs_predicted.png"); plt.close(fig)
 
 print("wrote:")
-for f in ["fig_model_comparison", "fig_abcb1_scatter",
+for f in ["fig_model_comparison", "fig_abcb1_vs_slfn11",
           "fig_permutation_null", "fig_observed_vs_predicted"]:
     print(f"  {OUT}/{f}.png")
