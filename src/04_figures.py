@@ -133,21 +133,7 @@ ax.set_title("Genome-wide model sits inside its own null distribution",
 ax.grid(axis="y", color=GRID, lw=0.8); ax.set_axisbelow(True)
 fig.savefig(f"{OUT}/fig_permutation_null.png"); plt.close(fig)
 
-# ---------- Fig 4: observed vs predicted, ABCB1 model ----------
-pred = cross_val_predict(LinearRegression(), X[[g]].values, yv, cv=cv)
-fig, ax = plt.subplots(figsize=(4.8, 4.6))
-lim = [min(yv.min(), pred.min()) - 0.2, max(yv.max(), pred.max()) + 0.2]
-ax.plot(lim, lim, color=MUTED, ls="--", lw=1.2)
-ax.scatter(yv, pred, s=42, color=BLUE, alpha=0.75, edgecolor="white", linewidth=1.2)
-ax.set_xlim(lim); ax.set_ylim(lim)
-ax.set_xlabel("Observed sensitivity (z-score)")
-ax.set_ylabel("Cross-validated prediction")
-ax.set_title(f"{g}-only model\nCV R² = {r2_score(yv, pred):.3f}",
-             fontsize=11, loc="left", pad=12)
-ax.grid(color=GRID, lw=0.8); ax.set_axisbelow(True)
-fig.savefig(f"{OUT}/fig_observed_vs_predicted.png"); plt.close(fig)
-
 print("wrote:")
 for f in ["fig_model_comparison", "fig_abcb1_vs_slfn11",
-          "fig_permutation_null", "fig_observed_vs_predicted"]:
+          "fig_permutation_null"]:
     print(f"  {OUT}/{f}.png")
